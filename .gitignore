@@ -1,0 +1,19 @@
+# python env
+.venv/
+__pycache__/
+*.pyc
+
+# data
+data/raw/
+data/frames/
+*.mp4
+*.mkv
+*.webm
+
+# output
+outputs/
+runs/
+*.pt
+
+# notes
+.ipynb_checkpoints/
