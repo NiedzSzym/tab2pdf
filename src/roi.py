@@ -8,9 +8,14 @@ MAX_THICKNESS = 0.25     # thicker bands are borders or banners, not strings
 MAX_GAP_ERROR = 0.15   # each gap may differ from the mean gap by at most 15%
 
 
-def binarize(frame):
-    """Grayscale + adaptive threshold; ink becomes white (255)."""
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+def binarize(image, dark_background=None):
+    """Grayscale + adaptive threshold; lines and symbols become white (255).
+    dark_background=None: decide from the median brightness of the image."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    if dark_background is None:
+        dark_background = np.median(gray) < 128
+    if dark_background:
+        gray = 255 - gray  # white ink on black -> black ink on white
     return cv2.adaptiveThreshold(
         gray, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 31, 10
     )
@@ -57,9 +62,13 @@ def pick_six(lines):
 
 def find_roi(frame):
     """Return (x, y, w, h) of the tablature, or None if not found."""
-    mask, lines = horizontal_lines(binarize(frame))
-    strings = pick_six(lines)
-    if strings is None:
+    # Try light background first, then dark (white tab on black).
+    for dark in (False, True):
+        mask, lines = horizontal_lines(binarize(frame, dark))
+        strings = pick_six(lines)
+        if strings is not None:
+            break
+    else:
         return None
     gap = (strings[-1] - strings[0]) / 5
     # Horizontal extent: columns where the string rows contain line pixels.
