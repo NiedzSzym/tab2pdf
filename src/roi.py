@@ -4,7 +4,7 @@ import numpy as np
 
 KERNEL_FRACTION = 10   # horizontal kernel = frame width / 10
 MIN_FILL = 0.2         # a row must be at least 20% white to count as a line
-MAX_THICKNESS = 4      # thicker bands are borders or banners, not strings
+MAX_THICKNESS = 0.25     # thicker bands are borders or banners, not strings
 MAX_GAP_ERROR = 0.15   # each gap may differ from the mean gap by at most 15%
 
 
@@ -39,14 +39,19 @@ def horizontal_lines(binary):
 
 def pick_six(lines):
     """Pick 6 thin, evenly spaced lines; return their y values or None."""
-    ys = [y for y, thickness in lines if thickness <= MAX_THICKNESS]
     best, best_error = None, None
-    for i in range(len(ys) - 5):
-        group = ys[i:i + 6]
-        gaps = np.diff(group)
+    for i in range(len(lines) - 5):
+        group = lines[i:i + 6]
+        ys = np.array([y for y, _ in group])
+        gaps = np.diff(ys)
+        if gaps.mean() <= 0:
+            continue
+        thickest = max(thickness for _, thickness in group)
+        if thickest > MAX_THICKNESS * gaps.mean():
+            continue  # a thick band (border, banner) is not a string
         error = np.abs(gaps - gaps.mean()).max() / gaps.mean()
         if error <= MAX_GAP_ERROR and (best_error is None or error < best_error):
-            best, best_error = group, error
+            best, best_error = list(ys), error
     return best
 
 
