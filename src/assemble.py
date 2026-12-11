@@ -7,7 +7,7 @@ Step 2: build notes: two-digit frets, brackets, slides, slurs (h/p),
  
 Usage: python src/assemble.py outputs/rec01
 Needs: outputs/recXX/detections.csv (detect.py), tiles/tiles.csv, strip.png
-Result: outputs/recXX/symbols.csv, notes.csv and assemble_preview/
+Result: outputs/recXX/symbols.csv, notes.csv, bars.csv and assemble_preview/
 """
 import csv
 import sys
@@ -156,6 +156,22 @@ def add_measures_and_columns(notes, bar_xs, strings):
         previous_measure = n["measure"]
  
  
+def add_edge_bars(bar_xs, notes, strings):
+    """The start and end of the staff are not always drawn as bar lines
+    (rec02 has none). If notes lie before the first or after the last bar
+    line, add a bar line there, so these notes get a real measure."""
+    gap = (strings[-1] - strings[0]) / 5
+    bars = sorted(bar_xs)
+    if notes:
+        first = min(n["x0"] for n in notes)
+        last = max(n["x1"] for n in notes)
+        if not bars or first < bars[0]:
+            bars.insert(0, max(0.0, first - gap))
+        if last > bars[-1]:
+            bars.append(last + gap)
+    return bars
+
+
 def strip_bars(rec_dir):
     """Bar line x positions on the normalized strip (as in make_tiles.py)."""
     strip = load_image(rec_dir / "strip.png")
@@ -204,14 +220,19 @@ def main(rec_dir):
     strings = info["strings"]
     notes = make_notes(symbols, strings)
     add_techniques(notes, symbols, strings)
-    add_measures_and_columns(notes, strip_bars(rec_dir), strings)
+    bars = add_edge_bars(strip_bars(rec_dir), notes, strings)
+    add_measures_and_columns(notes, bars, strings)
+    with open(rec_dir / "bars.csv", "w", newline="") as f:
+        writer = csv.writer(f)  # bar line x on the original strip (for timing.py)
+        writer.writerow(["x"])
+        writer.writerows([[round(x / info["scale"], 1)] for x in bars])
     with open(rec_dir / "notes.csv", "w", newline="") as f:
         writer = csv.writer(f)
         # Same columns as metadata/ground_truth/recXX.csv; time_s comes later.
-        writer.writerow(["measure", "column", "string", "fret", "technique", "time_s"])
+        writer.writerow(["measure", "column", "string", "fret", "technique", "time_s", "x"])
         for n in notes:
             writer.writerow([n["measure"], n["column"], n["string"], n["fret"],
-                             n["technique"], ""])
+                 n["technique"], "", round(n["x"] / info["scale"], 1)])
  
     draw_preview(rec_dir, tiles, [((0, 160, 0), symbols),
                                   ((0, 0, 255), off_staff),

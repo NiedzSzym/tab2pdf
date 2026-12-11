@@ -6,7 +6,7 @@ import numpy as np
 
 PIXEL_DIFF = 25        # grey-level difference that counts as changed
 MIN_COLUMN_FILL = 0.6  # changed over 60% of the staff height
-MAX_WIDTH = 1.0        # wider than one string gap = not a playhead
+MAX_WIDTH = 2.0        # wider than one string gap = not a playhead
 
 
 def find_playhead(roi_image, clean_image, strings):

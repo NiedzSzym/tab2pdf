@@ -1,7 +1,11 @@
 """Run the whole stage 2 (classic CV) on one video and save the results.
 
 Usage: python src/stage2.py data/raw/rec01.mp4
+Results in outputs/recXX/: views/, strip.png, strip_bars.png, playhead.png,
+views.csv (when each view was on screen and where it sits on the strip)
+and playhead.csv (playhead x in every sampled frame) - stage 4 needs both.
 """
+import csv
 import sys
 from pathlib import Path
 
@@ -67,9 +71,18 @@ def main(video):
         return
 
     print("5/6 strip and bar lines")
-    images = [kept[n] for n in sorted(kept)]
+    numbers = sorted(kept)
+    images = [kept[n] for n in numbers]
     strip, offsets, scores = stitch_views(images, strings)
     save_image(out / "strip.png", strip)
+    # NEW: remember when each view was on screen and where it starts on the strip.
+    with open(out / "views.csv", "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["view", "start_s", "end_s", "offset_px", "width_px"])
+        for number, offset in zip(numbers, offsets):
+            start, end = views[number]
+            writer.writerow([number, round(start, 3), round(end, 3), offset,
+                             kept[number].shape[1]])
     if scores:
         shifts = np.diff(offsets)
         print(f"    median shift {np.median(shifts):.0f}px, "
@@ -86,18 +99,21 @@ def main(video):
     print("6/6 playhead")
     import matplotlib.pyplot as plt
 
-    times, xs = [], []
+    rows = []  # NEW: (time_s, view, x) for every frame with a playhead
     for _, t, frame in sample_frames(video, fps_out=5):
         for number, (start, end) in enumerate(views):
             if start <= t <= end and number in kept:
                 x = find_playhead(crop(frame, roi), kept[number], strings)
                 if x is not None:
-                    times.append(t)
-                    xs.append(x)
+                    rows.append((round(t, 3), number, round(x, 1)))
                 break
-    print(f"    playhead found in {len(xs)} frames")
+    with open(out / "playhead.csv", "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["time_s", "view", "x"])
+        writer.writerows(rows)
+    print(f"    playhead found in {len(rows)} frames")
     plt.figure(figsize=(14, 4))
-    plt.scatter(times, xs, s=4)
+    plt.scatter([r[0] for r in rows], [r[2] for r in rows], s=4)
     plt.xlabel("time [s]")
     plt.ylabel("playhead x in ROI [px]")
     plt.savefig(out / "playhead.png", dpi=120)

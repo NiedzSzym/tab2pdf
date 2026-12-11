@@ -22,7 +22,7 @@ def view_shift(previous, current, strings, min_score=0.5):
     if template.max() == 0:  # no symbols to match on
         return None, 0.0
     result = np.nan_to_num(cv2.matchTemplate(a, template, cv2.TM_CCOEFF_NORMED)[0])
-    candidates = np.where(result >= result.max() - 0.1)[0]  # all good template matches
+    candidates = set(np.where(result >= result.max() - 0.1)[0]) | {0}  # good matches + "same page"
     best_shift, best_score = None, -1.0
     for shift in candidates:
         overlap = width - shift  # how many columns both views share
