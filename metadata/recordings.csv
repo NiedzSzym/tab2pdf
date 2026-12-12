@@ -1,5 +1,17 @@
 id,url,style,split,notes
-rec01,"https://youtu.be/E2Tj_CQDrk4",style_a,tbd,first prototype recording; 1920x1080; 23.98 fps; 161.9 s
-rec02,"https://youtu.be/TcjwPyb2MTM",style_b,tbd,second recording;1920x1080; 24fps; 228 s
-rec03,"https://youtu.be/xZos6AeE7Sg",style_c,tbd,third recording;1920x1080; 24fps; 109 s
-rec04,"https://youtu.be/4lfns3HHmH8",styke_d,tbd,fourth recording;1920x1080; 30 fps; 227.3 s
+rec01,https://youtu.be/E2Tj_CQDrk4,style_a,train,le festin; 1920x1080; 23.98 fps; 161.9 s
+rec02,https://youtu.be/TcjwPyb2MTM,style_b,train,sweden;1920x1080; 24fps; 228 s
+rec03,https://youtu.be/xZos6AeE7Sg,style_c,test,lumiere;1920x1080; 24fps; 109 s
+rec04,https://youtu.be/4lfns3HHmH8,style_d,test,lumiere shy;1920x1080; 30 fps; 227.3 s
+rec05,https://youtu.be/9Ikb8QhVev0,style_b,val,bethoven
+rec06,https://youtu.be/pM1NQPLiWzk,style_b,test,feel good inc;
+rec07,https://youtu.be/8AqCwoRINgo,style_b,train,misty mountaints;
+rec08,https://youtu.be/0mlJ7YpBsEI,style_d,val,bilewater silksong;
+rec09,https://youtu.be/z1awwuw-nG0,style_d,train,main theme hollowknight
+rec10,https://youtu.be/9fgUJfJ-UtE,style_d,train,aria math
+rec11,https://youtu.be/ID4IBav5NZg,style_c,train,Comptine d’un été
+rec12,https://youtu.be/2F_zYS9R-84,style_c,train,Alicia
+rec13,https://youtu.be/KuaFnZ4cbxQ,style_c,val,Ithaca - The Odyssey 
+rec14,https://youtu.be/-O3KxQwy1Ac,style_a,train,Let her go
+rec15,https://youtu.be/-ZSd6JjeSW4,style_a,val,A thousand years
+rec16,https://youtu.be/GVNJOUWDkHs,style_a,test,Photograph

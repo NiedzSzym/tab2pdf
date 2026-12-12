@@ -27,9 +27,23 @@ def view_shift(previous, current, strings, mask=None, min_score=0.5):
     gap = (strings[-1] - strings[0]) / 5
     a = content_image(previous, strings, mask)
     b = content_image(current, strings, mask)
-    width = a.shape[1]
     template_width = round(4 * gap)
-    start = first_free_column(mask, template_width)  # 0 when there is no overlay
+    # Template at the left edge, and (if an overlay sits there) right after the
+    # overlay. The better match wins: a tiny or harmless mask must not push the
+    # template out of a small overlap.
+    best_shift, best_score = None, -1.0
+    for start in sorted({0, first_free_column(mask, template_width)}):
+        shift, score = match_from(a, b, start, template_width)
+        if score > best_score:
+            best_shift, best_score = shift, score
+    if best_score < min_score:
+        return None, best_score
+    return best_shift, best_score
+
+
+def match_from(a, b, start, template_width):
+    """Best (shift, score) using a template that begins at column `start` of b."""
+    width = a.shape[1]
     template = b[:, start:start + template_width]
     if template.max() == 0:  # no symbols to match on: only "same page" is possible
         candidates = {0}
@@ -47,8 +61,6 @@ def view_shift(previous, current, strings, mask=None, min_score=0.5):
         score = float(np.nan_to_num(score[0, 0]))
         if score > best_score:
             best_shift, best_score = int(shift), score
-    if best_score < min_score:
-        return None, best_score
     return best_shift, best_score
 
 

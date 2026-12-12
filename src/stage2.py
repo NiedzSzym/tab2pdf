@@ -76,6 +76,15 @@ def main(video):
             kept[number] = image
             save_image(out / "views" / f"view_{number:02d}.png", image)
     print(f"    kept {len(kept)} of {len(views)}")
+    # Views dropped between kept ones may hide music (e.g. the layout changed
+    # and the staff moved). Known limitation: we only warn, nothing is recovered.
+    if kept:
+        first, last = min(kept), max(kept)
+        for number in range(first + 1, last):
+            start, end = views[number]
+            if number not in kept and end - start >= 1.0:
+                print(f"    WARNING: view {number} ({start:.1f}-{end:.1f} s) has no "
+                      f"staff at the expected place - music there may be lost")
     if not kept:
         return
 
