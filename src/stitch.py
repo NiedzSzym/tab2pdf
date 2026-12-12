@@ -1,32 +1,49 @@
 """Estimate how far the tablature strip scrolls between consecutive views."""
-from pathlib import Path
-
 import cv2
 import numpy as np
 
 from roi import binarize
-from imgio import load_image
 
-TEMPLATE_WIDTH = 150  # px taken from the left edge of the next view
+STATIC_FRACTION = 0.7  # ink in at least this share of views = fixed overlay, not music
+MIN_VIEWS_FOR_MASK = 4  # fewer views: the statistics are too weak, no mask
 
 
-def view_shift(previous, current, strings, min_score=0.5):
+def static_mask(images, strings):
+    """Pixels (in the staff band) that hold ink in almost every view.
+    The music scrolls, so it moves between views; a fixed overlay such as a
+    "TAB" label or a logo stays in place. Returns None if there are too few views."""
+    if len(images) < MIN_VIEWS_FOR_MASK:
+        return None
+    inks = [symbol_ink(image, strings) > 0 for image in images]
+    share = np.mean(inks, axis=0)  # per pixel: in how many views is there ink
+    mask = (share >= STATIC_FRACTION).astype(np.uint8) * 255
+    return cv2.dilate(mask, np.ones((5, 5), np.uint8))  # cover blurry edges too
+
+
+def view_shift(previous, current, strings, mask=None, min_score=0.5):
     """Return (shift, score); shift is None if the views do not overlap.
-    The whole overlapping part must agree, not only the template."""
+    The whole overlapping part must agree, not only the template.
+    Columns covered by the static mask are left out of the comparison."""
     gap = (strings[-1] - strings[0]) / 5
-    a = content_image(previous, strings)
-    b = content_image(current, strings)
+    a = content_image(previous, strings, mask)
+    b = content_image(current, strings, mask)
     width = a.shape[1]
     template_width = round(4 * gap)
-    template = b[:, :template_width]
-    if template.max() == 0:  # no symbols to match on
-        return None, 0.0
-    result = np.nan_to_num(cv2.matchTemplate(a, template, cv2.TM_CCOEFF_NORMED)[0])
-    candidates = set(np.where(result >= result.max() - 0.1)[0]) | {0}  # good matches + "same page"
+    start = first_free_column(mask, template_width)  # 0 when there is no overlay
+    template = b[:, start:start + template_width]
+    if template.max() == 0:  # no symbols to match on: only "same page" is possible
+        candidates = {0}
+    else:
+        result = np.nan_to_num(cv2.matchTemplate(a, template, cv2.TM_CCOEFF_NORMED)[0])
+        good = np.where(result >= result.max() - 0.1)[0]
+        candidates = {int(x) - start for x in good if x >= start} | {0}  # + "same page"
     best_shift, best_score = None, -1.0
     for shift in candidates:
         overlap = width - shift  # how many columns both views share
-        score = cv2.matchTemplate(a[:, shift:], b[:, :overlap], cv2.TM_CCOEFF_NORMED)
+        if overlap <= start + template_width:
+            continue  # too little left to compare
+        score = cv2.matchTemplate(a[:, shift + start:], b[:, start:overlap],
+                                  cv2.TM_CCOEFF_NORMED)
         score = float(np.nan_to_num(score[0, 0]))
         if score > best_score:
             best_shift, best_score = int(shift), score
@@ -34,14 +51,38 @@ def view_shift(previous, current, strings, min_score=0.5):
         return None, best_score
     return best_shift, best_score
 
-def content_image(image, strings):
-    """Only the symbols on the staff: strings removed, area above/below cut off."""
+
+def first_free_column(mask, template_width):
+    """First x where a template window touches no masked column."""
+    if mask is None:
+        return 0
+    masked = mask.any(axis=0)
+    for x in range(len(masked) - template_width):
+        if not masked[x:x + template_width].any():
+            return x
+    return 0
+
+
+def staff_band(strings):
+    """(top, bottom) rows of the staff with one string gap of margin."""
     gap = (strings[-1] - strings[0]) / 5
-    top = max(0, round(strings[0] - gap))
-    bottom = round(strings[-1] + gap)
+    return max(0, round(strings[0] - gap)), round(strings[-1] + gap)
+
+
+def symbol_ink(image, strings):
+    """Binary image of the staff band with the strings removed (digits and symbols)."""
+    gap = (strings[-1] - strings[0]) / 5
+    top, bottom = staff_band(strings)
     binary = binarize(image[top:bottom])
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(1, round(gap)), 1))
     lines = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
-    ink = cv2.subtract(binary, lines)          # digits and symbols only
-    return cv2.GaussianBlur(ink, (5, 5), 0)    # tolerate 1-2 px differences
+    return cv2.subtract(binary, lines)
 
+
+def content_image(image, strings, mask=None):
+    """Only the symbols on the staff: strings removed, area above/below cut off,
+    fixed overlay (mask) removed."""
+    ink = symbol_ink(image, strings)
+    if mask is not None:
+        ink[mask > 0] = 0
+    return cv2.GaussianBlur(ink, (5, 5), 0)    # tolerate 1-2 px differences

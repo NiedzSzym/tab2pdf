@@ -17,7 +17,7 @@ from frames import sample_frames
 from imgio import save_image
 from playhead import find_playhead
 from roi import find_video_roi
-from stitch import view_shift
+from stitch import static_mask, view_shift
 from strings import crop, find_video_strings
 from views import clean_view_images, has_staff, roi_changes, split_views
 
@@ -25,17 +25,26 @@ from views import clean_view_images, has_staff, roi_changes, split_views
 def stitch_views(images, strings):
     """Return (strip, offsets, scores) for a list of clean view images."""
     width = images[0].shape[1]
-    offsets, scores = [0], []
+    mask = static_mask(images, strings)  # fixed overlay (e.g. "TAB" label), or None
+    if mask is not None and mask.any():
+        print(f"    static overlay masked: {int((mask > 0).sum())} px")
+    offsets, scores, overlaps = [0], [], [False]
     for a, b in zip(images, images[1:]):
-        shift, score = view_shift(a, b, strings)
+        shift, score = view_shift(a, b, strings, mask)
+        overlaps.append(shift is not None)
         if shift is None:
             shift = width  # no overlap: the next view simply follows
         offsets.append(offsets[-1] + shift)
         scores.append(score)
     height = images[0].shape[0]
     strip = np.full((height, offsets[-1] + width, 3), 255, dtype=np.uint8)
-    for offset, image in zip(offsets, images):
-        strip[:, offset:offset + width] = image
+    previous_end = 0
+    for offset, image, overlap in zip(offsets, images, overlaps):
+        # Seam in the middle of the overlap: far from both view edges, where a
+        # label or a half-cut digit may sit. Both views agree there.
+        skip = max(0, (previous_end - offset) // 2) if overlap else 0
+        strip[:, offset + skip:offset + width] = image[:, skip:]
+        previous_end = offset + width
     return strip, offsets, scores
 
 
