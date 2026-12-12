@@ -5,6 +5,8 @@ Usage: python src/run_all.py                 all recordings
 Options:
   --skip-done    skip recordings that already have outputs/recXX/recXX.pdf
   --no-download  do not call yt-dlp, only process videos already in data/raw/
+  --from STEP    passed to main.py, e.g. --from detect reuses the strip and
+                 tiles and only reruns the model and later steps (fast)
 
 One failing recording does not stop the others. The full console output of
 each recording goes to outputs/recXX/log.txt, and a short table of all runs
@@ -88,6 +90,11 @@ def summarize(rec_id):
 def main(args):
     skip_done = "--skip-done" in args
     no_download = "--no-download" in args
+    start = None
+    if "--from" in args:
+        i = args.index("--from")
+        start = args[i + 1]
+        args = args[:i] + args[i + 2:]
     wanted = [a for a in args if not a.startswith("--")]
 
     recordings = read_recordings()
@@ -118,6 +125,8 @@ def main(args):
                 status = "download failed"
         if status == "ok":
             command = [sys.executable, "src/main.py", str(video), title_of(row)]
+            if start:
+                command += ["--from", start]
             if not run_and_log(command, log_file):
                 status = "pipeline error (see log.txt)"
             elif not (out / f"{rec_id}.pdf").exists():
