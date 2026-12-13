@@ -4,14 +4,7 @@ from pathlib import Path
 
 import cv2
 
-
-def save_png(path: Path, image) -> None:
-    # cv2.imwrite can fail silently on Windows paths with non-ASCII
-    # characters (e.g. "Inżynierka"), so encode in memory and write bytes.
-    ok, buffer = cv2.imencode(".png", image)
-    if not ok:
-        raise RuntimeError(f"Failed to encode frame for {path}")
-    buffer.tofile(str(path))
+from imgio import save_image
 
 
 def main() -> None:
@@ -42,7 +35,7 @@ def main() -> None:
             break
         if index % step == 0:
             # Frame index in the name lets us recover the timestamp later.
-            save_png(out_dir / f"{rec_id}_f{index:06d}.png", frame)
+            save_image(out_dir / f"{rec_id}_f{index:06d}.png", frame)
             saved += 1
         index += 1
 

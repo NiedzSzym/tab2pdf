@@ -44,4 +44,3 @@ if __name__ == "__main__":
             print(f"frame {index:6d}  t={time_s:7.2f} s  shape={frame.shape}")
         count += 1
     print(f"Total sampled frames: {count}")
-

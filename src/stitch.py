@@ -1,4 +1,8 @@
-"""Estimate how far the tablature strip scrolls between consecutive views."""
+"""Join the clean view images into one long strip.
+
+view_shift estimates how far the tablature scrolls between two consecutive
+views; stitch_views pastes all views at their offsets.
+"""
 import cv2
 import numpy as np
 
@@ -98,3 +102,29 @@ def content_image(image, strings, mask=None):
     if mask is not None:
         ink[mask > 0] = 0
     return cv2.GaussianBlur(ink, (5, 5), 0)    # tolerate 1-2 px differences
+
+
+def stitch_views(images, strings):
+    """Return (strip, offsets, scores) for a list of clean view images."""
+    width = images[0].shape[1]
+    mask = static_mask(images, strings)  # fixed overlay (e.g. "TAB" label), or None
+    if mask is not None and mask.any():
+        print(f"    static overlay masked: {int((mask > 0).sum())} px")
+    offsets, scores, overlaps = [0], [], [False]
+    for a, b in zip(images, images[1:]):
+        shift, score = view_shift(a, b, strings, mask)
+        overlaps.append(shift is not None)
+        if shift is None:
+            shift = width  # no overlap: the next view simply follows
+        offsets.append(offsets[-1] + shift)
+        scores.append(score)
+    height = images[0].shape[0]
+    strip = np.full((height, offsets[-1] + width, 3), 255, dtype=np.uint8)
+    previous_end = 0
+    for offset, image, overlap in zip(offsets, images, overlaps):
+        # Seam in the middle of the overlap: far from both view edges, where a
+        # label or a half-cut digit may sit. Both views agree there.
+        skip = max(0, (previous_end - offset) // 2) if overlap else 0
+        strip[:, offset + skip:offset + width] = image[:, skip:]
+        previous_end = offset + width
+    return strip, offsets, scores

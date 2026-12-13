@@ -1,8 +1,5 @@
 """Find vertical bar lines (measure boundaries) in a clean view image."""
-from pathlib import Path
-
 import cv2
-import numpy as np
 
 from roi import binarize
 
@@ -53,52 +50,3 @@ def find_bars(view_image, strings):
         else:
             merged.append((x, width))
     return merged
-
-def staff_ink(view_image, strings, x0, x1):
-    """Fraction of staff pixels in columns x0..x1 that are ink, string lines removed."""
-    gap = (strings[-1] - strings[0]) / 5
-    top = max(0, round(strings[0] - 0.5 * gap))
-    bottom = round(strings[-1] + 0.5 * gap)
-    binary = binarize(view_image)[top:bottom, x0:x1]
-    if binary.size == 0:
-        return 0.0
-    # Strings are long horizontal runs; digits are narrower than one gap.
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(1, round(gap)), 1))
-    lines = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
-    ink = cv2.subtract(binary, lines)  # what is left: digits, arcs, symbols
-    return float((ink > 0).mean())
-
-
-def split_measures(view_image, strings, bars):
-    """Return a list of (kind, x0, x1, ink); kind: 'left', 'full', 'right'."""
-    gap = (strings[-1] - strings[0]) / 5
-    width = view_image.shape[1]
-    xs = [round(x) for x, _ in bars]
-    parts = []
-    if xs and xs[0] > 0.5 * gap:
-        parts.append(("left", 0, xs[0]))
-    for x0, x1 in zip(xs, xs[1:]):
-        parts.append(("full", x0, x1))
-    if xs and width - xs[-1] > 0.5 * gap:
-        parts.append(("right", xs[-1], width))
-    return [(kind, x0, x1, staff_ink(view_image, strings, x0, x1))
-            for kind, x0, x1 in parts]
-
-if __name__ == "__main__":
-    from imgio import load_image, save_image
-
-    STRINGS = [53.0, 79.5, 106.0, 132.5, 159.5, 185.5]
-    total = 0
-    for path in sorted(Path("outputs/stage2/views").glob("view_*.png")):
-        image = load_image(path)
-        bars = find_bars(image, STRINGS)
-        measures = max(0, len(bars) - 1)
-        total += measures
-        parts = split_measures(image, STRINGS, bars)
-        text = "  ".join(f"{kind}[{x0}-{x1}] ink={ink:.3f}" for kind, x0, x1, ink in parts)
-        print(f"{path.stem}: {text}")
-        preview = image.copy()
-        for x, _ in bars:
-            cv2.line(preview, (round(x), 0), (round(x), preview.shape[0]), (0, 0, 255), 2)
-        save_image(f"outputs/stage2/bars/{path.name}", preview)
-    print(f"total measures (with repeats on the last page): {total}")

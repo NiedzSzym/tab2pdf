@@ -17,21 +17,9 @@ import os
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-RECORDINGS = Path("metadata/recordings.csv")
-RAW = Path("data/raw")
-OUTPUTS = Path("outputs")
-
-
-def read_recordings():
-    with open(RECORDINGS, newline="", encoding="utf-8-sig") as f:
-        return [row for row in csv.DictReader(f) if row["id"].strip()]
-
-
-def title_of(row):
-    """The song title is the first part of the notes column (before ';')."""
-    return (row.get("notes") or "").split(";")[0].strip() or row["id"]
+from config import OUTPUTS, RAW
+from dataset import read_recordings, title_of
 
 
 def run_and_log(command, log_file):

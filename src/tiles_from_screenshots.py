@@ -14,15 +14,14 @@ import shutil
 import sys
 from pathlib import Path
 
-from bars import find_bars
+from config import CONFIDENCE, MODEL, OUTPUTS
 from imgio import load_image, save_image
-from make_tiles import normalize_look, tile_ranges
+from make_tiles import cut_tiles
 from normalize import normalize
 from roi import find_roi
 from strings import crop, find_strings
 
-OUT = Path("outputs/roboflow_screens")
-CONFIDENCE = 0.25  # same threshold as detect.py
+OUT = OUTPUTS / "roboflow_screens"
 
 
 def screenshot_tiles(image):
@@ -35,16 +34,10 @@ def screenshot_tiles(image):
     if strings is None:
         return []
     view, strings, _ = normalize(view, strings)
-    gap = (strings[-1] - strings[0]) / 5
-    top = max(0, round(strings[0] - 2 * gap))
-    bottom = min(view.shape[0], round(strings[-1] + gap))
-    band = normalize_look(view[top:bottom])
-    bars = [round(x) for x, _ in find_bars(view, strings)]
-    cuts = sorted(set([0] + bars + [band.shape[1]]))
-    return [band[:, x0:x1] for x0, x1 in tile_ranges(cuts)]
+    band, _, _, ranges = cut_tiles(view, strings)
+    return [band[:, x0:x1] for x0, x1 in ranges]
 
-
-def main(folder, weights="models/best.pt"):
+def main(folder, weights=MODEL):
     from ultralytics import YOLO
     model = YOLO(weights)
     names = model.names

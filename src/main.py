@@ -18,12 +18,13 @@ import model
 import pdf
 import stage2
 import timing
+from config import GROUND_TRUTH, OUTPUTS
 
 STEPS = ["stage2", "tiles", "detect", "assemble", "timing", "model", "pdf"]
 
 
 def run(video, title="", start="stage2"):
-    rec_dir = Path("outputs") / Path(video).stem  # e.g. outputs/rec01
+    rec_dir = OUTPUTS / Path(video).stem  # e.g. outputs/rec01
     actions = {
         "stage2": lambda: stage2.main(video),
         "tiles": lambda: make_tiles.main(rec_dir / "strip.png"),
@@ -39,7 +40,7 @@ def run(video, title="", start="stage2"):
         actions[step]()
         print(f"({time.time() - began:.1f} s)")
 
-    truth = Path("metadata/ground_truth") / f"{rec_dir.name}.csv"
+    truth = GROUND_TRUTH / f"{rec_dir.name}.csv"
     if truth.exists():
         print("\n=== evaluate ===")
         evaluate.main(truth, rec_dir / "notes.csv")

@@ -1,10 +1,10 @@
 """Turn raw YOLO detections into notes (the same format as the ground truth).
- 
+
 Step 1: assign each symbol to its string, drop what is not on the staff
         (e.g. measure numbers) and remove duplicate boxes  -> symbols.csv
 Step 2: build notes: two-digit frets, brackets, slides, slurs (h/p),
         measures and columns                                -> notes.csv
- 
+
 Usage: python src/assemble.py outputs/rec01
 Needs: outputs/recXX/detections.csv (detect.py), tiles/tiles.csv, strip.png
 Result: outputs/recXX/symbols.csv, notes.csv, bars.csv and assemble_preview/
@@ -12,23 +12,23 @@ Result: outputs/recXX/symbols.csv, notes.csv, bars.csv and assemble_preview/
 import csv
 import sys
 from pathlib import Path
- 
+
 import cv2
- 
+
 from bars import find_bars
-from detect import read_tiles
+from dataset import read_tiles
 from imgio import load_image, save_image
-from make_tiles import find_strip_strings
 from normalize import normalize
- 
+from strings import find_strip_strings
+
 MAX_DISTANCE = 0.5  # a symbol's centre may be at most half a gap from its string
 MIN_OVERLAP = 0.5   # boxes sharing >50% of the smaller one are duplicates
 ARC_CLASSES = {"slur"}  # arcs lie above/below the digits, not on a string
 DIGITS = set("0123456789")
 MERGE_GAP = 0.25    # digits closer than 1/4 gap form one fret, e.g. 1+2 -> 12
 SAME_COLUMN = 0.5   # notes closer than half a gap in x are played together
- 
- 
+
+
 def overlap(a, b):
     """Intersection area divided by the area of the smaller box."""
     width = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
@@ -38,8 +38,8 @@ def overlap(a, b):
     smaller = min((a["x1"] - a["x0"]) * (a["y1"] - a["y0"]),
                   (b["x1"] - b["x0"]) * (b["y1"] - b["y0"]))
     return width * height / smaller
- 
- 
+
+
 def assign_strings(detections, strings):
     """Set d['string'] (1..6, or 0 for arcs); return (kept, rejected)."""
     gap = (strings[-1] - strings[0]) / 5
@@ -61,8 +61,8 @@ def assign_strings(detections, strings):
         else:
             rejected.append(d)
     return kept, rejected
- 
- 
+
+
 def remove_duplicates(symbols):
     """On one string, of two strongly overlapping boxes keep the surer one."""
     kept, dropped = [], []
@@ -71,8 +71,8 @@ def remove_duplicates(symbols):
                       if k["string"] == d["string"] and overlap(k, d) > MIN_OVERLAP]
         (dropped if same_place else kept).append(d)
     return kept, dropped
- 
- 
+
+
 def make_notes(symbols, strings):
     """Digits and X -> notes; two neighbouring digits on a string -> one fret."""
     gap = (strings[-1] - strings[0]) / 5
@@ -94,16 +94,16 @@ def make_notes(symbols, strings):
         notes.append(note)
         last_on_string[d["string"]] = note
     return notes
- 
- 
+
+
 def neighbours(notes, string, x):
     """The notes on a string just left and just right of position x."""
     left = [n for n in notes if n["string"] == string and n["x"] < x]
     right = [n for n in notes if n["string"] == string and n["x"] > x]
     return (max(left, key=lambda n: n["x"]) if left else None,
             min(right, key=lambda n: n["x"]) if right else None)
- 
- 
+
+
 def add_techniques(notes, symbols, strings):
     """Brackets -> '()', slides -> '/' or '\\', slurs -> 'h', 'p' or '()'.
     As in the ground truth, the technique is stored on the target note."""
@@ -139,8 +139,8 @@ def add_techniques(notes, symbols, strings):
                     continue
                 fa, fb = int(a["fret"]), int(b["fret"])
                 b["technique"] = "h" if fb > fa else "p" if fb < fa else "()"
- 
- 
+
+
 def add_measures_and_columns(notes, bar_xs, strings):
     """measure = how many bar lines are left of the note; column = order in it."""
     gap = (strings[-1] - strings[0]) / 5
@@ -154,8 +154,8 @@ def add_measures_and_columns(notes, bar_xs, strings):
             column, column_x = column + 1, n["x"]
         n["column"] = column
         previous_measure = n["measure"]
- 
- 
+
+
 def add_edge_bars(bar_xs, notes, strings):
     """The start and end of the staff are not always drawn as bar lines
     (rec02 has none). If notes lie before the first or after the last bar
@@ -178,8 +178,8 @@ def strip_bars(rec_dir):
     strings = find_strip_strings(strip)
     strip, strings, _ = normalize(strip, strings)
     return [x for x, _ in find_bars(strip, strings)]
- 
- 
+
+
 def draw_preview(rec_dir, tiles, groups):
     """Draw kept (green), off-staff (red) and duplicate (orange) boxes on tiles."""
     offsets = {t["file"]: int(t["x0"]) for t in tiles}
@@ -194,8 +194,8 @@ def draw_preview(rec_dir, tiles, groups):
             x1 = round(d["x1"] - offsets[d["tile"]])
             cv2.rectangle(image, (x0, round(d["y0"])), (x1, round(d["y1"])), colour, 1)
         save_image(rec_dir / "assemble_preview" / tile["file"], image)
- 
- 
+
+
 def main(rec_dir):
     rec_dir = Path(rec_dir)
     info, tiles = read_tiles(rec_dir / "tiles")
@@ -204,11 +204,11 @@ def main(rec_dir):
     for d in detections:
         for key in ("conf", "x0", "y0", "x1", "y1"):
             d[key] = float(d[key])
- 
+
     on_staff, off_staff = assign_strings(detections, info["strings"])
     symbols, duplicates = remove_duplicates(on_staff)
     symbols.sort(key=lambda d: ((d["x0"] + d["x1"]) / 2, d["string"]))
- 
+
     with open(rec_dir / "symbols.csv", "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["x", "y", "string", "class", "conf", "x0", "x1", "tile"])
@@ -216,7 +216,7 @@ def main(rec_dir):
             writer.writerow([round((d["x0"] + d["x1"]) / 2, 1), round(d["y"], 1),
                              d["string"], d["class"],
                              d["conf"], d["x0"], d["x1"], d["tile"]])
- 
+
     strings = info["strings"]
     notes = make_notes(symbols, strings)
     add_techniques(notes, symbols, strings)
@@ -233,7 +233,7 @@ def main(rec_dir):
         for n in notes:
             writer.writerow([n["measure"], n["column"], n["string"], n["fret"],
                  n["technique"], "", round(n["x"] / info["scale"], 1)])
- 
+
     draw_preview(rec_dir, tiles, [((0, 160, 0), symbols),
                                   ((0, 0, 255), off_staff),
                                   ((0, 140, 255), duplicates)])
@@ -242,8 +242,7 @@ def main(rec_dir):
     measures = len({n["measure"] for n in notes})
     print(f"{len(notes)} notes in {measures} measures")
     print(f"done, see {rec_dir}/notes.csv, symbols.csv and assemble_preview/")
- 
- 
+
+
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "outputs/rec01")
- 

@@ -27,6 +27,8 @@ If `metadata/ground_truth/rec01.csv` exists, the run ends with precision / recal
 
 Helper modules used by the steps: `frames.py`, `roi.py`, `strings.py`, `views.py`, `stitch.py`,
 `bars.py`, `normalize.py`, `playhead.py`, `imgio.py`.
+Shared by all scripts: `config.py` (paths, model, confidence threshold) and
+`dataset.py` (reading and writing the CSV files passed between steps).
 
 ## Folders
 

@@ -7,11 +7,12 @@ Usage: python src/model.py outputs/rec01
 Needs: notes.csv (assemble.py + timing.py) and measures.csv (timing.py)
 Result: outputs/recXX/song.json
 """
-import csv
 import json
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from dataset import read_csv, read_recordings
 
 
 @dataclass
@@ -44,9 +45,8 @@ class Song:
     measures: list[Measure] = field(default_factory=list)
 
 
-def read_csv(path):
-    with open(path, newline="") as f:
-        return [r for r in csv.DictReader(f) if r.get("measure")]
+def rows_with_measure(path):
+    return [r for r in read_csv(path) if r.get("measure")]
 
 
 def build_song(rec_dir, title="", source=""):
@@ -54,12 +54,12 @@ def build_song(rec_dir, title="", source=""):
     rec_dir = Path(rec_dir)
     song = Song(title or rec_dir.name, source)
     measures = {}
-    for r in read_csv(rec_dir / "measures.csv"):
+    for r in rows_with_measure(rec_dir / "measures.csv"):
         m = Measure(int(r["measure"]), float(r["start_s"]), float(r["end_s"]))
         measures[m.number] = m
         song.measures.append(m)
 
-    for r in read_csv(rec_dir / "notes.csv"):
+    for r in rows_with_measure(rec_dir / "notes.csv"):
         measure = measures.get(int(r["measure"]))
         if measure is None:  # a note outside all measures: should not happen
             print(f"skipped a note outside the measures: {r}")
@@ -95,13 +95,12 @@ def load_song(path):
     return song
 
 
-def find_source(rec_id, recordings="metadata/recordings.csv"):
+def find_source(rec_id):
     """The video link from metadata/recordings.csv, or "" if not there."""
     try:
-        with open(recordings, newline="") as f:
-            for r in csv.DictReader(f):
-                if r["id"] == rec_id:
-                    return r["url"]
+        for row in read_recordings():
+            if row["id"].strip() == rec_id:
+                return row["url"].strip()
     except FileNotFoundError:
         pass
     return ""

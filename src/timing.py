@@ -24,11 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-
-
-def read_csv(path):
-    with open(path, newline="") as f:
-        return list(csv.DictReader(f))
+from dataset import read_csv
 
 
 def playhead_curve(views, playhead):

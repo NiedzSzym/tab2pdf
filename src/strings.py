@@ -35,6 +35,19 @@ def find_video_strings(video_path, roi, fps_out=0.2):
     return [float(y) for y in median]
 
 
+def find_strip_strings(strip, window=1600):
+    """String ys for a long strip: median of find_strings over windows.
+    (One pass over the whole strip fails: the strings are broken too often.)"""
+    found = []
+    for x in range(0, max(1, strip.shape[1] - window), window // 2):
+        ys = find_strings(strip[:, x:x + window])
+        if ys is not None:
+            found.append(ys)
+    if not found:
+        return None
+    return [float(y) for y in np.median(found, axis=0)]
+
+
 if __name__ == "__main__":
     from frames import read_frame_at
     from imgio import save_image
