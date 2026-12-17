@@ -46,7 +46,8 @@ outputs/      results per recording (not in git)
 | Script | Purpose |
 |---|---|
 | `run_all.py` | download missing videos and run the pipeline on every recording, summary in `outputs/run_all_summary.csv` |
-| `evaluate.py` | compare `notes.csv` with the ground truth |
+| `evaluate.py` | compare `notes.csv` with the ground truth (columns aligned in order, then P / R / F1) |
+| `evaluate_all.py` | the same for all test recordings, table per style in `outputs/eval/results.csv` |
 | `check_ground_truth.py` | validate a ground truth file and print it as ASCII tab |
 | `make_split.py` | train / val / test split by recording (fixed seed) |
 | `export_prelabels.py` | export tiles with model predictions as labels for Roboflow |
