@@ -10,6 +10,8 @@ from roi import binarize
 
 STATIC_FRACTION = 0.7  # ink in at least this share of views = fixed overlay, not music
 MIN_VIEWS_FOR_MASK = 4  # fewer views: the statistics are too weak, no mask
+TEMPLATE_PEAKS = 10  # best template positions checked on the whole overlap
+MIN_PEAK_SYMBOLS = 3  # an extra peak needs this many symbols in the overlap
 
 
 def static_mask(images, strings):
@@ -37,7 +39,7 @@ def view_shift(previous, current, strings, mask=None, min_score=0.5):
     # template out of a small overlap.
     best_shift, best_score = None, -1.0
     for start in sorted({0, first_free_column(mask, template_width)}):
-        shift, score = match_from(a, b, start, template_width)
+        shift, score = match_from(a, b, start, template_width, gap)
         if score > best_score:
             best_shift, best_score = shift, score
     if best_score < min_score:
@@ -45,7 +47,7 @@ def view_shift(previous, current, strings, mask=None, min_score=0.5):
     return best_shift, best_score
 
 
-def match_from(a, b, start, template_width):
+def match_from(a, b, start, template_width, gap):
     """Best (shift, score) using a template that begins at column `start` of b."""
     width = a.shape[1]
     template = b[:, start:start + template_width]
@@ -53,8 +55,16 @@ def match_from(a, b, start, template_width):
         candidates = {0}
     else:
         result = np.nan_to_num(cv2.matchTemplate(a, template, cv2.TM_CCOEFF_NORMED)[0])
-        good = np.where(result >= result.max() - 0.1)[0]
-        candidates = {int(x) - start for x in good if x >= start} | {0}  # + "same page"
+        near = set(np.where(result >= result.max() - 0.1)[0])  # near the best
+        extra = set(best_peaks(result, TEMPLATE_PEAKS, template_width // 4)) - near
+        candidates = {int(x) - start for x in near if x >= start} | {0}  # + "same page"
+        weak = {int(x) - start for x in extra if x >= start} - candidates
+        # An extra peak is trusted only if the overlap holds a few symbols:
+        # one digit on each side can agree by chance (a page turn in rec06).
+        candidates |= {shift for shift in weak
+                       if min(symbol_count(a[:, shift + start:], gap),
+                              symbol_count(b[:, start:width - shift], gap))
+                       >= MIN_PEAK_SYMBOLS}
     best_shift, best_score = None, -1.0
     for shift in candidates:
         overlap = width - shift  # how many columns both views share
@@ -66,6 +76,27 @@ def match_from(a, b, start, template_width):
         if score > best_score:
             best_shift, best_score = int(shift), score
     return best_shift, best_score
+
+
+def symbol_count(content, gap):
+    """Number of symbols in a content image: blobs at least 0.4 gap tall
+    (smaller specks are noise, e.g. leftovers of a dark background)."""
+    _, _, stats, _ = cv2.connectedComponentsWithStats((content > 64).astype(np.uint8))
+    return int((stats[1:, cv2.CC_STAT_HEIGHT] >= 0.4 * gap).sum())
+
+
+def best_peaks(scores, count, distance):
+    """Positions of the `count` highest scores, at least `distance` apart.
+    Not only the single best one: a short view may still show the playhead
+    or highlight, so the template can match its true place only weakly;
+    the check on the whole overlap then picks the right candidate."""
+    peaks = []
+    for x in np.argsort(scores)[::-1]:
+        if all(abs(int(x) - p) >= distance for p in peaks):
+            peaks.append(int(x))
+            if len(peaks) == count:
+                break
+    return peaks
 
 
 def first_free_column(mask, template_width):

@@ -7,7 +7,7 @@ Output: outputs/roboflow_screens/  (YOLO format: data.yaml, train/images, train/
 
 Each screenshot goes through exactly the same steps as a video in make_tiles.py:
 find the tablature (ROI), find the 6 strings, scale to the same string gap,
-cut the same band, grayscale look, cut at bar lines. So the tiles look like
+grayscale look, cut at bar lines. So the tiles look like
 the ones the model was trained on. All tiles go to train (extra training data).
 """
 import shutil
@@ -16,6 +16,7 @@ from pathlib import Path
 
 from config import CONFIDENCE, MODEL, OUTPUTS
 from imgio import load_image, save_image
+from bars import scaled_bars
 from make_tiles import cut_tiles
 from normalize import normalize
 from roi import find_roi
@@ -33,8 +34,9 @@ def screenshot_tiles(image):
     strings = find_strings(view)
     if strings is None:
         return []
-    view, strings, _ = normalize(view, strings)
-    band, _, _, ranges = cut_tiles(view, strings)
+    original = view, strings  # bars are found before resizing
+    view, strings, scale = normalize(view, strings)
+    band, ranges = cut_tiles(view, scaled_bars(*original, scale))
     return [band[:, x0:x1] for x0, x1 in ranges]
 
 def main(folder, weights=MODEL):

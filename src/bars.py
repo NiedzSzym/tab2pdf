@@ -50,3 +50,11 @@ def find_bars(view_image, strings):
         else:
             merged.append((x, width))
     return merged
+
+
+def scaled_bars(image, strings, scale):
+    """Bar line x positions found on the original image, multiplied by the
+    normalize() scale. Bars are always found before resizing (as in stage2):
+    after shrinking, a bar line that sticks out a little past string 1 or 6
+    can look like a line that continues, and would be dropped (rec14)."""
+    return [x * scale for x, _ in find_bars(image, strings)]

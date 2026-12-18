@@ -14,13 +14,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from bars import find_bars
+from bars import scaled_bars
 from dataset import write_tiles
 from imgio import load_image, save_image
 from normalize import normalize
 from strings import find_strip_strings
 
-MAX_WIDTH = 640  # px; YOLO's usual input size
+MAX_WIDTH = 640  # px; YOLO's usual input size, so tiles are never shrunk
 
 
 def normalize_look(image):
@@ -37,9 +37,11 @@ def normalize_look(image):
     return cv2.cvtColor(out, cv2.COLOR_GRAY2BGR)  # YOLO expects 3 channels
 
 
-def tile_ranges(cuts, max_width=MAX_WIDTH):
+def tile_ranges(cuts, ink=None, max_width=MAX_WIDTH):
     """Group neighbouring measures into tiles no wider than max_width.
-    cuts: sorted x positions where we may cut (bar lines + both ends)."""
+    cuts: sorted x positions where we may cut (bar lines + both ends).
+    ink: amount of ink in every column; a measure wider than a tile is cut
+    in the emptiest column of the right half of the tile (between symbols)."""
     ranges = []
     start = cuts[0]
     for previous, x in zip(cuts, cuts[1:]):
@@ -47,25 +49,28 @@ def tile_ranges(cuts, max_width=MAX_WIDTH):
             ranges.append((start, previous))  # close the tile before this measure
             start = previous
         while x - start > max_width:  # one measure wider than a tile: split it
-            ranges.append((start, start + max_width))
-            start += max_width
+            end = start + max_width
+            if ink is not None:
+                low = start + max_width // 2
+                end = low + int(np.argmin(ink[low:end + 1]))
+            ranges.append((start, end))
+            start = end
     if cuts[-1] - start > 0:
         ranges.append((start, cuts[-1]))
     return ranges
 
 
-def cut_tiles(image, strings):
+def cut_tiles(image, bars):
     """Cut a normalized image (strip or single view) into tiles.
-    Takes the band from 2 gaps above string 1 to 1 gap below string 6,
-    gives it the common look and cuts it at bar lines.
-    Returns (band, top, band strings, [(x0, x1), ...])."""
-    gap = (strings[-1] - strings[0]) / 5
-    top = max(0, round(strings[0] - 2 * gap))
-    bottom = min(image.shape[0], round(strings[-1] + gap))
-    band = normalize_look(image[top:bottom])
-    bars = [round(x) for x, _ in find_bars(image, strings)]
-    cuts = sorted(set([0] + bars + [band.shape[1]]))
-    return band, top, [y - top for y in strings], tile_ranges(cuts)
+    The image is already the tablature band: the ROI keeps 2 gaps above
+    string 1 and 1 gap below string 6 (see roi.py), so after normalize()
+    it is 8 * 24 = 192 px high. Gives it the common look, cuts at bar lines.
+    bars: bar line x positions in this image (see bars.scaled_bars).
+    Returns (image with the common look, [(x0, x1), ...])."""
+    look = normalize_look(image)
+    ink = (255 - look[:, :, 0].astype(np.int64)).sum(axis=0)  # string lines add
+    cuts = sorted(set([0] + [round(x) for x in bars] + [image.shape[1]]))
+    return look, tile_ranges(cuts, ink)
 
 
 def main(strip_path):
@@ -78,10 +83,12 @@ def main(strip_path):
     if strings is None:
         print("no strings found, stopping")
         return
+    original = strip, strings  # bars are found before resizing
     strip, strings, scale = normalize(strip, strings)
+    bars = scaled_bars(*original, scale)
     print(f"strip {strip.shape[1]}x{strip.shape[0]} px after scale {scale:.3f}")
 
-    band, top, strings, ranges = cut_tiles(strip, strings)
+    band, ranges = cut_tiles(strip, bars)
     print(f"{len(ranges)} tiles")
 
     rows = []
@@ -89,7 +96,7 @@ def main(strip_path):
         file_name = f"{name}_t{number:03d}.png"
         save_image(out / file_name, band[:, x0:x1])
         rows.append([file_name, x0, x1])
-    write_tiles(out, scale, top, strings, rows)
+    write_tiles(out, scale, strings, rows)
     widths = [x1 - x0 for x0, x1 in ranges]
     print(f"tile width: min {min(widths)}, max {max(widths)}, height {band.shape[0]}")
     print(f"done, tiles in {out}/")

@@ -65,14 +65,14 @@ def clean_view_images(video_path, roi, views, fps_out=2):
 
 
 def has_staff(roi_image, strings, min_found=4):
-    """True if at least min_found of the known strings are visible as lines."""
+    """True if at least min_found of the known strings are visible as lines,
+    or both outer strings are: dense chords can break the middle strings
+    into short pieces (rec14), while strings 1 and 6 stay visible."""
     gap = (strings[-1] - strings[0]) / 5
     tolerance = 0.15 * gap  # relative, so it works at any scale
     _, lines = horizontal_lines(binarize(roi_image))
-    found = sum(
-        any(abs(y - s) <= tolerance for y, _ in lines) for s in strings
-    )
-    return found >= min_found
+    visible = [any(abs(y - s) <= tolerance for y, _ in lines) for s in strings]
+    return sum(visible) >= min_found or (visible[0] and visible[-1])
 
 if __name__ == "__main__":
     from imgio import save_image

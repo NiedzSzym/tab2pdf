@@ -15,7 +15,7 @@ from pathlib import Path
 
 import cv2
 
-from bars import find_bars
+from bars import scaled_bars
 from dataset import read_tiles
 from imgio import load_image, save_image
 from normalize import normalize
@@ -176,8 +176,8 @@ def strip_bars(rec_dir):
     """Bar line x positions on the normalized strip (as in make_tiles.py)."""
     strip = load_image(rec_dir / "strip.png")
     strings = find_strip_strings(strip)
-    strip, strings, _ = normalize(strip, strings)
-    return [x for x, _ in find_bars(strip, strings)]
+    _, _, scale = normalize(strip, strings)
+    return scaled_bars(strip, strings, scale)
 
 
 def draw_preview(rec_dir, tiles, groups):
